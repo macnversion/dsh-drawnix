@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Drawnix whiteboard",
+    "description": "Unofficial integration that bundles Drawnix (MIT, github.com/plait-board/drawnix) unmodified. Open Drawnix whiteboards in a right-sidebar tab, autosave them under .dsh/drawnix in the current workspace, and let the Agent read or author boards with the drawnix_board tool. Click “Whiteboard” beside a session title or pick the Drawnix entry in the right-sidebar guide. Supports mind maps from Markdown, Mermaid diagrams, native Drawnix JSON, .drawnix import/export, and multiple boards per workspace. Turning the plugin off removes the panel, tool, and bridge; existing .drawnix files stay on disk."
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "name": "dsh-drawnix",
+  "version": "0.1.0",
+  "description": "Unofficial Drawnix whiteboards for DeepSeek Harness (bundles plait-board/drawnix, MIT, unmodified), with workspace persistence and an Agent board tool.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "src/host",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "NOTICE.md",
+    "THIRD-PARTY-LICENSES.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs && node scripts/third-party-licenses.mjs",
+    "check": "node --check index.js && node --check src/host/plugin.js && node --check src/host/board-store.js && node --check src/host/convert.js && node --check lib/client.js",
+    "licenses": "node scripts/third-party-licenses.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@plait-board/markdown-to-drawnix": "0.0.8",
+    "@plait-board/mermaid-to-drawnix": "0.0.8",
+    "@plait/common": "0.94.0",
+    "@plait/core": "0.94.0",
+    "@plait/draw": "0.94.0",
+    "@plait/layouts": "0.94.0",
+    "@plait/mind": "0.94.0",
+    "@plait/text-plugins": "0.94.0",
+    "immer": "^10.2.0",
+    "is-hotkey": "^0.2.1",
+    "jsdom": "^29.1.1",
+    "points-on-curve": "^1.0.1",
+    "roughjs": "^4.6.6",
+    "slate": "^0.116.0",
+    "slate-dom": "^0.116.0",
+    "slate-history": "^0.115.0",
+    "slate-react": "^0.116.0",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "sass": "^1.101.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

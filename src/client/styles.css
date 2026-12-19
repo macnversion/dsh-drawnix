@@ -1,0 +1,248 @@
+.dsh-drawnix-root {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  font-size: 13px;
+  container-type: inline-size;
+}
+
+.dsh-drawnix-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.dsh-drawnix-select,
+.dsh-drawnix-input {
+  min-width: 0;
+  height: 28px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  outline: none;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  font: inherit;
+}
+
+.dsh-drawnix-select {
+  flex: 1 1 100px;
+  max-width: 420px;
+  padding: 0 6px;
+}
+
+.dsh-drawnix-input {
+  flex: 1;
+  padding: 0 8px;
+}
+
+.dsh-drawnix-select:focus-visible,
+.dsh-drawnix-input:focus-visible,
+.dsh-drawnix-icon-button:focus-visible,
+.dsh-drawnix-text-button:focus-visible,
+.dsh-drawnix-open-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: -2px;
+}
+
+.dsh-drawnix-select:disabled,
+.dsh-drawnix-icon-button:disabled,
+.dsh-drawnix-text-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dsh-drawnix-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-drawnix-status--busy {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.dsh-drawnix-icon-button {
+  display: inline-flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.dsh-drawnix-icon-button:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.dsh-drawnix-text-button {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  font: inherit;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.dsh-drawnix-text-button:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, var(--dsw-alias-bg-base));
+}
+
+.dsh-drawnix-text-button--primary {
+  border-color: transparent;
+  color: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-brand-primary);
+}
+
+.dsh-drawnix-text-button--primary:hover {
+  background: var(--dsw-alias-brand-primary);
+  filter: brightness(1.05);
+}
+
+.dsh-drawnix-text-button--danger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-drawnix-subbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.dsh-drawnix-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-layer-1));
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-drawnix-banner--danger {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-drawnix-banner-text {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.dsh-drawnix-canvas {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+}
+
+.dsh-drawnix-canvas > .drawnix {
+  width: 100%;
+  height: 100%;
+}
+
+.dsh-drawnix-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
+.dsh-drawnix-placeholder--error strong {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.dsh-drawnix-open-button {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-drawnix-open-button:hover {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+/* At typical host right-sidebar widths Drawnix's three floating toolbars
+   overlap because they assume a full-window canvas. Stack the creation bar
+   under the app/zoom bar so every control remains reachable. */
+@container (max-width: 760px) {
+  .dsh-drawnix-canvas .app-toolbar {
+    top: 12px;
+    left: 12px;
+  }
+
+  .dsh-drawnix-canvas .zoom-toolbar {
+    top: 12px;
+    right: 12px;
+  }
+
+  .dsh-drawnix-canvas .draw-toolbar {
+    top: 86px;
+  }
+
+  .dsh-drawnix-canvas .pencil-mode-toolbar {
+    top: 136px;
+    left: 12px;
+  }
+}
+
+@container (max-width: 400px) {
+  .dsh-drawnix-canvas .draw-toolbar {
+    transform: translateX(-50%) scale(0.86);
+    transform-origin: top center;
+  }
+}

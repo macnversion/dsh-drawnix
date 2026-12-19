@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Drawnix 白板",
+    "description": "非官方集成：原样打包 Drawnix（MIT 许可，github.com/plait-board/drawnix）。在右侧栏打开 Drawnix 白板并自动保存到当前工作区的 .dsh/drawnix；Agent 可通过 drawnix_board 工具读写同一份白板。点击会话标题旁的「白板」或右侧栏指南中的 Drawnix 入口即可打开。支持 Markdown 生成思维导图、Mermaid 图表、原生 Drawnix JSON、.drawnix 导入导出，以及每个工作区保存多块白板。关闭插件会移除面板、工具和桥接，已有的 .drawnix 文件仍保留。"
+  }
+}
