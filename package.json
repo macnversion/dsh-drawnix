@@ -4,6 +4,20 @@
   "description": "Unofficial Drawnix whiteboards for DeepSeek Harness (bundles plait-board/drawnix, MIT, unmodified), with workspace persistence and an Agent board tool.",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/macnversion/dsh-drawnix.git"
+  },
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "drawnix",
+    "whiteboard",
+    "mindmap",
+    "mermaid"
+  ],
   "engines": {
     "dsh": "^0.3.0-rc.4"
   },
