@@ -41,6 +41,8 @@ function fakeContext(cwd) {
         return () => {}
       },
     },
+    skills: { registerProvider(create) { captured.skillProvider = create({ signal: new AbortController().signal, invalidate() {} }); return () => {} } },
+    logger: { warn() {} },
     provide(name, value) {
       ctx[name] = value
       return () => {}
@@ -56,6 +58,7 @@ function fakeContext(cwd) {
     },
   }
   captured.disposers = []
+  captured.ctx = ctx
   return { ctx, captured }
 }
 
@@ -114,6 +117,11 @@ function openSocket(url) {
     socket.on('error', reject)
   })
   return { socket, next, opened }
+}
+
+function ctxOf(captured) {
+  const ctx = captured.ctx
+  return ctx
 }
 
 async function post(route, body) {
@@ -310,4 +318,26 @@ test('Agent writes are pushed to the open tab over WebSocket', async t => {
 
   socket.close()
   other.close()
+})
+
+test('the drawnix skill is discoverable and loads the authoring guide', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'dsh-drawnix-skill-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const { captured } = fakeContext(cwd)
+  apply(ctxOf(captured))
+  const provider = captured.skillProvider
+  assert.equal(provider.name, 'dsh-drawnix')
+  const listed = await provider.list({})
+  assert.equal(listed.complete, true)
+  assert.equal(listed.candidates.length, 1)
+  const candidate = listed.candidates[0]
+  assert.equal(candidate.name, 'drawnix')
+  assert.equal(candidate.invocation.modelInvocable, true)
+  assert.match(candidate.description, /drawnix_board/)
+  const skill = await provider.get(candidate, {})
+  assert.equal(skill.name, 'drawnix')
+  assert.equal(skill.content.includes('## Pick the format'), true)
+  assert.equal(skill.content.includes('```json'), true, 'skill must carry copy-paste examples')
+  // The skill must not start with its frontmatter: that metadata is not instructions.
+  assert.equal(skill.content.startsWith('---'), false)
 })

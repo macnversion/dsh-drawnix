@@ -4,6 +4,9 @@
  * WebSocket pushes every change to the open tab the moment it lands.
  */
 import { WebSocketServer } from 'ws'
+import { readFile } from 'node:fs/promises'
+import { sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   BoardStoreError,
   BOARD_DIR_RELATIVE,
@@ -21,7 +24,7 @@ import {
 } from './board-store.js'
 import { convertMarkdownToDrawnix, convertMermaidToDrawnix } from './convert.js'
 
-export const inject = ['tools', 'sessions', 'workingDirectory', 'connection', 'webServer']
+export const inject = ['tools', 'sessions', 'workingDirectory', 'connection', 'webServer', 'skills']
 
 const TOOL_NAME = 'drawnix_board'
 const API_PATH = '/api/dsh-drawnix'
@@ -30,6 +33,60 @@ const API_PATH = '/api/dsh-drawnix'
 const WS_PATH = '/dsh-drawnix/ws'
 // Board files are small; a frame only ever carries ids and revisions.
 const WS_MAX_PAYLOAD = 16 * 1024
+const SKILL_NAME = 'drawnix'
+const SKILL_FILE = fileURLToPath(new URL('../../assets/drawnix/SKILL.md', import.meta.url))
+
+/**
+ * Register the `drawnix` skill: the detailed authoring guide the model loads on
+ * demand. The tool description stays short on purpose; this file holds the
+ * formats, examples and the rules that keep the user's board intact.
+ * Registered through ctx.effect so the provider leaves with the plugin.
+ */
+function registerSkill(ctx) {
+  const directory = fileURLToPath(new URL('../../assets/drawnix/', import.meta.url)).split(sep).join('/')
+  ctx.effect(() => ctx.skills.registerProvider(() => {
+    let cached = null
+    const read = async signal => {
+      if (cached) return cached
+      const raw = await readFile(SKILL_FILE, { encoding: 'utf8', signal })
+      const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw)
+      const description = frontmatter?.[1]?.match(/^description:[ \t]*(.+)$/m)?.[1]?.trim()
+      if (!frontmatter || !description) throw new Error('dsh-drawnix: SKILL.md has no description')
+      cached = { description, content: raw.slice(frontmatter[0].length).trim() }
+      return cached
+    }
+    const summary = {
+      name: SKILL_NAME,
+      invocation: { modelInvocable: true, userInvocable: true },
+      provider: 'dsh-drawnix',
+      source: 'runtime',
+      resourceBase: { kind: 'directory', path: directory },
+    }
+    return {
+      name: 'dsh-drawnix',
+      async list(options) {
+        try {
+          const { description } = await read(options.signal)
+          return { candidates: [{ ...summary, description, rank: 0, locator: SKILL_FILE }], complete: true }
+        } catch (error) {
+          if (options.signal?.aborted) throw error
+          ctx.logger.warn(`dsh-drawnix: skill unavailable: ${String(error)}`)
+          return { candidates: [], complete: false }
+        }
+      },
+      async get(_candidate, options) {
+        try {
+          const { description, content } = await read(options.signal)
+          return { ...summary, description, content }
+        } catch (error) {
+          if (options.signal?.aborted) throw error
+          ctx.logger.warn(`dsh-drawnix: skill unavailable: ${String(error)}`)
+          return undefined
+        }
+      },
+    }
+  }), 'dsh-drawnix: drawnix skill')
+}
 
 const TOOL_PARAMETERS = {
   type: 'object',
@@ -38,29 +95,29 @@ const TOOL_PARAMETERS = {
     action: {
       type: 'string',
       enum: ['list', 'read', 'write', 'delete'],
-      description: 'list boards, read one board, write/create-replace one board, or delete one board.',
+      description: 'list boards; read one board; write (create or replace) one board; delete one board.',
     },
     board: {
       type: 'string',
-      description: 'Board id: 1-64 ASCII letters, digits, hyphens or underscores. Defaults to "main" for list/read/write; delete requires it.',
+      description: 'Board id (letters, digits, hyphens, underscores). Defaults to "main". Use a new id for a new topic rather than overwriting an existing board.',
     },
     name: {
       type: 'string',
-      description: 'Human-readable board name for write. Omit to preserve an existing board name.',
+      description: 'Human-readable board name shown in the tab. Omit to keep an existing board name.',
     },
     format: {
       type: 'string',
       enum: ['drawnix', 'markdown', 'mermaid'],
-      description: 'Input format for write: native Drawnix JSON (default), a Markdown outline for a mind map, or a Mermaid diagram.',
+      description: 'markdown: outline → mind map (default choice for plans, notes, breakdowns). mermaid: flowchart/sequence/class diagram. drawnix: native JSON for pixel-level control or edits to an existing board.',
     },
     content: {
       type: 'string',
-      description: 'Required for write. Native Drawnix JSON text, Markdown outline text, or Mermaid definition depending on format.',
+      description: 'Required for write. The Markdown outline, Mermaid definition, or native JSON text for the chosen format.',
     },
     detail: {
       type: 'string',
       enum: ['summary', 'full'],
-      description: 'For read: summary returns labels and connections; full also returns native elements. Defaults to summary.',
+      description: 'summary (default): labels, element kinds, connections and a mind-map outline — enough to understand or discuss a board. full: adds the native elements, needed before a drawnix-format edit.',
     },
   },
   required: ['action'],
@@ -119,12 +176,9 @@ function buildTool(ctx) {
     name: TOOL_NAME,
     host: 'independent',
     description:
-      'Read, create, replace, or delete Drawnix whiteboards in the current workspace. '
-      + 'Boards are stored under .dsh/drawnix and are the same boards shown by the Drawnix panel in DSH. '
-      + 'Actions: list; read (use detail "full" to get native JSON, "summary" for labels/connections); '
-      + 'write (replaces the whole board; format "markdown" builds a mind map from an outline, '
-      + '"mermaid" builds a flowchart/sequence/class diagram, "drawnix" accepts native JSON); delete. '
-      + 'Read a non-empty board before replacing it if you need to preserve its existing content.',
+      'Read, create, replace, or delete Drawnix whiteboards the user sees live in the DSH right sidebar. '
+      + 'write replaces the whole board and appears on screen instantly. '
+      + 'Load the "drawnix" skill for the authoring formats, examples, and when to use each.',
     parameters: TOOL_PARAMETERS,
     output: {
       schema: TOOL_OUTPUT_SCHEMA,
@@ -371,6 +425,7 @@ export function apply(ctx) {
     wss.close()
   }, 'dsh-drawnix: WebSocket teardown')
   ctx.tools.register(buildTool(ctx))
+  registerSkill(ctx)
   ctx.connection.fetch.register({
     path: API_PATH,
     methods: ['GET', 'POST'],
