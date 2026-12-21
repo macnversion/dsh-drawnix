@@ -8,6 +8,7 @@ import {
   apiList,
   apiRead,
   apiSave,
+  subscribeBoardChanges,
   type BoardData,
   type BoardMeta,
   type BoardRecord,
@@ -300,45 +301,68 @@ export function BoardTab(props: BoardTabProps) {
     if (dirtyRef.current && !savingRef.current) void saveNow()
   }, [saveNow])
 
-  // Reconcile external (Agent) writes: idle boards reload automatically, while
-  // an edited board waits for the save path to surface a conflict instead of
-  // discarding local work.
+  // Reconcile external (Agent) writes. The Host pushes every board change over
+  // a WebSocket, so an Agent edit appears in the open tab the moment it lands.
+  // An edited board is never reloaded behind the user's back: it waits for the
+  // save path to surface a conflict instead of discarding local work. After a
+  // reconnect (or a hidden tab coming back) the full list is re-read once,
+  // because frames sent while the socket was down are gone.
+  const reloadIfIdle = React.useCallback(async (boardId?: string) => {
+    if (!mountedRef.current || !recordRef.current) return
+    if (dirtyRef.current || conflictRef.current || savingRef.current) return
+    const current = recordRef.current
+    try {
+      const list = await apiList(sessionId)
+      if (!mountedRef.current) return
+      setBoards(list)
+      const remote = list.find(item => item.id === current.id)
+      if (!remote || remote.rev === current.rev) return
+      if (dirtyRef.current || conflictRef.current) return
+      const fresh = await apiRead(sessionId, current.id)
+      if (!mountedRef.current) return
+      const now = recordRef.current
+      if (now && now.id === fresh.id && now.rev !== fresh.rev) {
+        setRecord(fresh)
+        setSavedAt(new Date(fresh.updatedAt).toLocaleTimeString())
+        setError(null)
+      }
+    } catch {
+      // A background reconciliation failure must not replace an editable board with an error page.
+    }
+  }, [sessionId, setRecord])
+
   React.useEffect(() => {
     if (phase !== 'ready') return
-    let cancelled = false
-    const check = async () => {
-      if (
-        !visibleRef.current
-        || document.visibilityState === 'hidden'
-        || savingRef.current
-        || !boardContainerHasRoom(boardRef.current)
-      ) return
-      try {
-        const list = await apiList(sessionId)
-        if (cancelled || !mountedRef.current) return
-        setBoards(list)
-        const current = recordRef.current
-        if (!current) return
-        const remote = list.find(item => item.id === current.id)
-        if (!remote || remote.rev === current.rev) return
-        if (dirtyRef.current || conflictRef.current) return
-        const fresh = await apiRead(sessionId, current.id)
-        if (cancelled || !mountedRef.current) return
-        if (recordRef.current && recordRef.current.id === fresh.id && recordRef.current.rev !== fresh.rev) {
-          setRecord(fresh)
-          setSavedAt(new Date(fresh.updatedAt).toLocaleTimeString())
-          setError(null)
-        }
-      } catch {
-        // A background reconciliation failure must not replace an editable board with an error page.
-      }
+    let timer: number | null = null
+    const onChange = () => {
+      // Coalesce a burst of frames (one per step of an Agent run) into one reload.
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = null
+        void reloadIfIdle()
+      }, 80)
     }
-    const timer = window.setInterval(() => { void check() }, 3000)
+    const onReconnect = () => {
+      if (document.visibilityState === 'hidden') return
+      void reloadIfIdle()
+    }
+    const unsubscribe = subscribeBoardChanges(sessionId, onChange, onReconnect)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void reloadIfIdle()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    void reloadIfIdle()
+    // Fallback: a board can also change without a push — a file edited outside
+    // the Host (editor, git checkout, another process) never passes through the
+    // hub. A slow poll catches those; the WebSocket stays the fast path.
+    const fallback = window.setInterval(() => { void reloadIfIdle() }, 5000)
     return () => {
-      cancelled = true
-      window.clearInterval(timer)
+      unsubscribe()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(fallback)
+      if (timer !== null) window.clearTimeout(timer)
     }
-  }, [phase, sessionId, setRecord])
+  }, [phase, sessionId, reloadIfIdle])
 
   const handleBoardChange = React.useCallback((change: any) => {
     const current = recordRef.current

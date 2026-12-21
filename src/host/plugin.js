@@ -1,7 +1,9 @@
 /**
  * Host half: one workspace-backed Agent tool and one authenticated HTTP bridge
- * for the Drawnix tab. Both call the shared board-store functions.
+ * for the Drawnix tab. Both call the shared board-store functions, and one
+ * WebSocket pushes every change to the open tab the moment it lands.
  */
+import { WebSocketServer } from 'ws'
 import {
   BoardStoreError,
   BOARD_DIR_RELATIVE,
@@ -19,10 +21,15 @@ import {
 } from './board-store.js'
 import { convertMarkdownToDrawnix, convertMermaidToDrawnix } from './convert.js'
 
-export const inject = ['tools', 'sessions', 'workingDirectory', 'connection']
+export const inject = ['tools', 'sessions', 'workingDirectory', 'connection', 'webServer']
 
 const TOOL_NAME = 'drawnix_board'
 const API_PATH = '/api/dsh-drawnix'
+// Long-polling ceiling. Below typical proxy idle timeouts, long enough that a
+// quiet board costs one request per half minute rather than one per second.
+const WS_PATH = '/dsh-drawnix/ws'
+// Board files are small; a frame only ever carries ids and revisions.
+const WS_MAX_PAYLOAD = 16 * 1024
 
 const TOOL_PARAMETERS = {
   type: 'object',
@@ -152,6 +159,7 @@ function buildTool(ctx) {
           name: args.name !== undefined ? args.name : existingName,
           fallbackName: id,
         })
+        ctx.drawnixHub.publish(cwd, id, record.rev)
         return success('write', {
           board: boardMeta(record),
           message: `Board "${record.name}" was written from ${format} content.`,
@@ -160,6 +168,7 @@ function buildTool(ctx) {
       if (action === 'delete') {
         if (!args.board) throw new Error('delete requires a board id')
         const deleted = await deleteBoard(cwd, args.board)
+        ctx.drawnixHub.publish(cwd, deleted.id, 'deleted')
         return success('delete', { board: deleted, message: `Board "${deleted.id}" was deleted.` })
       }
       throw new Error(`unknown action: ${String(action)}`)
@@ -206,6 +215,63 @@ function sessionCwd(ctx, sessionId) {
   return ctx.workingDirectory.get(session)
 }
 
+/**
+ * Per-workspace change hub. Every write path (Agent tool and UI save) calls
+ * `publish`; every open board tab holds one WebSocket and receives the frame
+ * immediately, so an Agent edit appears without waiting for a poll tick.
+ * Sockets are keyed by workspace directory, so a frame never reaches a tab
+ * that shows another workspace's boards.
+ */
+function createChangeHub() {
+  const sockets = new Map() // cwd -> Set<WebSocket>
+  const attach = (cwd, ws) => {
+    let set = sockets.get(cwd)
+    if (!set) {
+      set = new Set()
+      sockets.set(cwd, set)
+    }
+    set.add(ws)
+    ws.on('close', () => {
+      set.delete(ws)
+      if (set.size === 0) sockets.delete(cwd)
+    })
+  }
+  const publish = (cwd, board, rev) => {
+    const frame = JSON.stringify({ board, rev })
+    for (const ws of sockets.get(cwd) ?? []) {
+      if (ws.readyState === 1 /* OPEN */) {
+        try {
+          ws.send(frame)
+        } catch {
+          // A socket that failed mid-send is closed by its own handler; skip it.
+        }
+      }
+    }
+  }
+  const close = () => {
+    for (const set of sockets.values()) for (const ws of set) ws.close()
+    sockets.clear()
+  }
+  return { attach, publish, close }
+}
+
+/** Admit an upgrade through DSH's connection fence; `false` refuses the socket. */
+function createAdmit(ctx) {
+  let admit
+  ctx.inject(['connection.authentication'], providerCtx => {
+    const connection = providerCtx.connection
+    const call = connection.admit
+    admit = req => {
+      const verdict = call.call(connection, req)
+      return !(verdict !== null && typeof verdict === 'object' && 'rejection' in verdict)
+    }
+  })
+  return req => {
+    if (admit === undefined) return false
+    return admit(req)
+  }
+}
+
 async function handleHttp(ctx, request) {
   const url = new URL(request.url)
   if (request.method === 'GET') {
@@ -246,15 +312,18 @@ async function handleHttp(ctx, request) {
           name: body.name,
           fallbackName: id,
         })
+        ctx.drawnixHub.publish(cwd, id, record.rev)
         return jsonResponse(200, { ok: true, board: boardMeta(record) })
       }
       if (body.action === 'create') {
         const id = normalizeBoardId(body.board)
         const record = await createBoard(cwd, id, body.name)
+        ctx.drawnixHub.publish(cwd, id, record.rev)
         return jsonResponse(200, { ok: true, board: boardMeta(record) })
       }
       if (body.action === 'delete') {
         const deleted = await deleteBoard(cwd, normalizeBoardId(body.board))
+        ctx.drawnixHub.publish(cwd, deleted.id, 'deleted')
         return jsonResponse(200, { ok: true, board: deleted })
       }
       return jsonResponse(400, { ok: false, error: `unknown POST action: ${String(body && body.action)}` })
@@ -266,6 +335,41 @@ async function handleHttp(ctx, request) {
 }
 
 export function apply(ctx) {
+  const hub = createChangeHub()
+  // Cordis forbids ad-hoc properties on ctx; `provide` is the sanctioned way
+  // for a plugin to expose a value, and it is withdrawn when the plugin unloads.
+  ctx.provide('drawnixHub', hub)
+  const admit = createAdmit(ctx)
+  const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD })
+  ctx.effect(() => ctx.webServer.registerUpgrade({
+    auth: 'anonymous',
+    path: WS_PATH,
+    handler: (req, socket, head) => {
+      if (!admit(req)) {
+        socket.destroy()
+        return
+      }
+      const sessionId = new URL(req.url ?? '/', 'http://dsh.internal').searchParams.get('sessionId')
+      let cwd
+      try {
+        cwd = sessionCwd(ctx, sessionId)
+      } catch {
+        socket.destroy()
+        return
+      }
+      wss.handleUpgrade(req, socket, head, ws => {
+        hub.attach(cwd, ws)
+        ws.on('error', () => {
+          ws.close()
+        })
+        ws.send(JSON.stringify({ op: 'ready' }))
+      })
+    },
+  }), 'dsh-drawnix: board change WebSocket')
+  ctx.effect(() => () => {
+    hub.close()
+    wss.close()
+  }, 'dsh-drawnix: WebSocket teardown')
   ctx.tools.register(buildTool(ctx))
   ctx.connection.fetch.register({
     path: API_PATH,
