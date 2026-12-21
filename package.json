@@ -63,7 +63,8 @@
     "slate-dom": "^0.116.0",
     "slate-history": "^0.115.0",
     "slate-react": "^0.116.0",
-    "tslib": "^2.9.1"
+    "tslib": "^2.9.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

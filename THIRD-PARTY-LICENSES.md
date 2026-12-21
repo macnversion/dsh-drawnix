@@ -409,5 +409,6 @@ These are installed by the user's package manager and keep their own license fil
 - webidl-conversions 8.0.1 — BSD-2-Clause
 - whatwg-mimetype 5.0.0 — MIT
 - whatwg-url 16.0.1 — MIT
+- ws 8.23.4 — MIT
 - xml-name-validator 5.0.0 — Apache-2.0
 - xmlchars 2.2.0 — MIT
